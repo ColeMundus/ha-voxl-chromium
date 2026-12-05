@@ -33,7 +33,10 @@ LABEL org.opencontainers.image.title="Voxl Chromium for Home Assistant" \
     org.opencontainers.image.version="${BUILD_VERSION}" \
     org.opencontainers.image.licenses="GPL-2.0-or-later"
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Refresh packages inherited from the Debian image as well as add-on dependencies.
+RUN apt-get update \
+    && apt-get upgrade -y --with-new-pkgs \
+    && apt-get install -y --no-install-recommends \
     ca-certificates chromium fonts-liberation fonts-noto-color-emoji \
     libx264-164 libyuv0 libopus0 libpulse0 xvfb xauth x11-utils \
     openbox pulseaudio pulseaudio-utils nginx-light python3 tini tzdata wmctrl xdotool \
