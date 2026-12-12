@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # builder-apt and runtime-apt are named so main can rebuild them with
 # --no-cache-filter while still reusing the compile layers.
-FROM rust:1.100.0-bookworm AS builder-apt
+FROM rust:1.100.1-bookworm AS builder-apt
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl clang pkg-config libx264-dev libyuv-dev libopus-dev \
     libpulse-dev npm python3 && rm -rf /var/lib/apt/lists/*
