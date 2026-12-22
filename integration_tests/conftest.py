@@ -1,7 +1,6 @@
 import copy
 import importlib
 import os
-import shutil
 import socketserver
 import tempfile
 import threading
@@ -20,24 +19,24 @@ def custom_integrations(enable_custom_integrations):
 
 
 @pytest.fixture(autouse=True, scope="module")
-def reset_state_after_module(request):
+def reset_state_after_module(request, tmp_path_factory):
     env = dict(os.environ)
-    temp_root = tempfile.gettempdir()
-    names_before = set(os.listdir(temp_root))
+    # Only clean up temporary files created inside the module directory.
+    previous = tempfile.tempdir
+    scratch = tempfile.TemporaryDirectory(dir=tmp_path_factory.getbasetemp())
+    tempfile.tempdir = scratch.name
     threads = {thread.ident for thread in threading.enumerate()}
     saved = {}
     for name, value in vars(request.module).items():
         if not name.startswith("__") and isinstance(value, (dict, list, set)):
             saved[name] = copy.deepcopy(value)
-    yield
-    os.environ.clear()
-    os.environ.update(env)
-    for name in os.listdir(temp_root):
-        if name in names_before or name.startswith("pytest-"):
-            continue
-        path = os.path.join(temp_root, name)
-        if os.path.isdir(path):
-            shutil.rmtree(path, ignore_errors=True)
+    try:
+        yield
+    finally:
+        tempfile.tempdir = previous
+        scratch.cleanup()
+        os.environ.clear()
+        os.environ.update(env)
     for name, value in saved.items():
         setattr(request.module, name, copy.deepcopy(value))
     for thread in list(threading.enumerate()):

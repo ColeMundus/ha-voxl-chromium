@@ -79,7 +79,7 @@ SOFTWARE.
 ## References
 
 - [GNU GPL version 2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
-- [Pinned voxl license](https://github.com/tembo/voxl/blob/c9b42e6567095cd0f9a23bf2ba8684daaa0464a5/LICENSE)
+- [Pinned voxl license](https://github.com/tembo/voxl/blob/cafffbd912ccafda7e30ec36219761ce741b4c69/LICENSE)
 - [Upstream binary-licensing explanation](https://github.com/tembo/voxl#whats-the-license)
 - [Debian source packages](https://www.debian.org/doc/debian-policy/ch-source.html)
 
