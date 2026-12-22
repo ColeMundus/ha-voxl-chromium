@@ -19,11 +19,11 @@ def custom_integrations(enable_custom_integrations):
 
 
 @pytest.fixture(autouse=True, scope="module")
-def reset_state_after_module(request):
+def reset_state_after_module(request, tmp_path_factory):
     env = dict(os.environ)
     # Only clean up temporary files created inside the module directory.
     previous = tempfile.tempdir
-    scratch = tempfile.TemporaryDirectory()
+    scratch = tempfile.TemporaryDirectory(dir=tmp_path_factory.getbasetemp())
     tempfile.tempdir = scratch.name
     threads = {thread.ident for thread in threading.enumerate()}
     saved = {}
