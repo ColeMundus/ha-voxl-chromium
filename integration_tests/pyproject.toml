@@ -2,7 +2,7 @@
 name = "voxl-chromium-integration-tests"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
-dependencies = ["pytest-homeassistant-custom-component==0.13.375", "homeassistant==2026.10.4"]
+dependencies = ["pytest-homeassistant-custom-component==0.13.375"]
 
 # HA 2026.10.4 requires Python 3.14.2 or newer.
 [tool.uv]

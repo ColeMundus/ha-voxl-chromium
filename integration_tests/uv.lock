@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.14.*"
 resolution-markers = [
     "python_full_version >= '3.14.2'",
@@ -2735,7 +2735,6 @@ name = "voxl-chromium-integration-tests"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "homeassistant" },
     { name = "pytest-homeassistant-custom-component" },
 ]
 
@@ -2748,10 +2747,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "homeassistant", specifier = "==2026.10.4" },
-    { name = "pytest-homeassistant-custom-component", specifier = "==0.13.375" },
-]
+requires-dist = [{ name = "pytest-homeassistant-custom-component", specifier = "==0.13.375" }]
 
 [package.metadata.requires-dev]
 dev = [
