@@ -23,6 +23,11 @@ updates:
       prefix: chore
   - package-ecosystem: uv
     directory: /integration_tests
+    # The legacy test harness pins the exact Core compatibility target.
+    # Move it with the minimum-version tests. Keep security updates enabled.
+    ignore:
+      - dependency-name: pytest-homeassistant-custom-component
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
