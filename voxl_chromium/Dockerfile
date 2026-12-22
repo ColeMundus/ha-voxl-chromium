@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpulse-dev npm python3 && rm -rf /var/lib/apt/lists/*
 FROM builder-apt AS builder
 RUN npm install --global esbuild@0.25.11
-# Debian's libyuv-dev omits pkg-config metadata; voxl 0.3.2 requires it.
+# Debian's libyuv-dev omits pkg-config metadata; voxl requires it.
 RUN mkdir -p /usr/local/lib/pkgconfig \
     && printf 'Name: libyuv\nDescription: Debian system libyuv\nVersion: 0\nLibs: -lyuv\n' \
     > /usr/local/lib/pkgconfig/libyuv.pc
