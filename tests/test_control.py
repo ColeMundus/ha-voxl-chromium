@@ -254,7 +254,7 @@ def test_backend_proxies_bounded_binary_and_validated_wait(monkeypatch):
     calls = []
 
     class Upstream(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return
 
         def do_GET(self):
@@ -583,7 +583,7 @@ def test_upstream_errors_and_invalid_payloads_are_sanitized(
     import control
 
     class Upstream(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return
 
         def do_GET(self):

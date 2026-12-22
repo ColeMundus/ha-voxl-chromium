@@ -13,7 +13,7 @@ def test_publication_upserts_own_service_and_uses_actual_hostname(tmp_path):
     calls = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return
 
         def do_GET(self):

@@ -449,10 +449,10 @@ class BrowserBackend:
             self.keymap = KeymapSlots(X11Display())
         return self.keymap
 
-    def run(self, argv, *, capture=False, input=None, timeout=10):
+    def run(self, argv, *, capture=False, stdin=None, timeout=10):
         return subprocess.run(
             argv,
-            input=input,
+            input=stdin,
             encoding="utf-8",
             check=True,
             timeout=timeout,
@@ -572,7 +572,7 @@ class BrowserBackend:
                         "--file",
                         "-",
                     ],
-                    input=chunk,
+                    stdin=chunk,
                     timeout=30,
                 )
                 keymap.note_burst(chunk, burst)
@@ -790,7 +790,7 @@ class ControlServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         return
 
     @property
