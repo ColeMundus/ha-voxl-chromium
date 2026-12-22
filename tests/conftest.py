@@ -6,7 +6,6 @@ globals, socket servers, or temp directories for the next file.
 
 import copy
 import os
-import shutil
 import socketserver
 import sys
 import tempfile
@@ -70,22 +69,22 @@ def _stop_new_servers(already):
 
 
 @pytest.fixture(autouse=True, scope="module")
-def reset_state_after_module(request):
+def reset_state_after_module(request, tmp_path_factory):
     env = dict(os.environ)
-    temp_root = tempfile.gettempdir()
-    names_before = set(os.listdir(temp_root))
+    # Only clean up temporary files created inside the module directory.
+    previous = tempfile.tempdir
+    scratch = tempfile.TemporaryDirectory(dir=tmp_path_factory.getbasetemp())
+    tempfile.tempdir = scratch.name
     threads = {thread.ident for thread in threading.enumerate()}
     saved = _snapshot(request.module)
     proxy = _proxy_snapshot()
-    yield
-    os.environ.clear()
-    os.environ.update(env)
-    for name in os.listdir(temp_root):
-        if name in names_before or name.startswith("pytest-"):
-            continue
-        path = os.path.join(temp_root, name)
-        if os.path.isdir(path):
-            shutil.rmtree(path, ignore_errors=True)
+    try:
+        yield
+    finally:
+        tempfile.tempdir = previous
+        scratch.cleanup()
+        os.environ.clear()
+        os.environ.update(env)
     _restore(request.module, saved)
     _proxy_restore(proxy)
     _stop_new_servers(threads)
