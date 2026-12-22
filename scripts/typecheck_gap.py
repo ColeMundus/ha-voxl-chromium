@@ -45,7 +45,7 @@ def pyright_diagnostics() -> list[tuple[str, int, str, str]]:
     data = json.loads(result.stdout or "{}")
     rows = []
     for item in data.get("generalDiagnostics", []):
-        path = os.path.relpath(item["file"], os.getcwd())
+        path = os.path.relpath(item["file"])
         line = item["range"]["start"]["line"] + 1
         rows.append((path, line, item.get("rule", ""), item["message"].split("\n")[0]))
     return rows

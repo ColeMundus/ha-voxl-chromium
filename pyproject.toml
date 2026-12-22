@@ -21,7 +21,7 @@ testpaths = ["tests"]
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "BLE", "SIM", "FBT", "PLW", "RUF", "ICN", "ISC", "A"]
+select = ["E", "F", "I", "UP", "B", "BLE", "SIM", "FBT", "PLW", "RUF", "ICN", "ISC", "A", "PTH"]
 
 [tool.ty.environment]
 extra-paths = ["voxl_chromium", ".", "tests", "integration_tests"]

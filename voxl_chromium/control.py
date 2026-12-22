@@ -5,7 +5,6 @@ import ctypes
 import hmac
 import http.client
 import json
-import os
 import select
 import socket
 import socketserver
@@ -14,6 +13,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import cast
 from urllib.parse import urlencode, urlsplit
 
@@ -698,7 +698,7 @@ class LocalRestoreServer(socketserver.ThreadingUnixStreamServer):
         self.lifecycle = getattr(backend, "lifecycle", threading.RLock())
         self.workers = threading.BoundedSemaphore(4)
         super().__init__(path, LocalRestoreHandler)
-        os.chmod(path, 0o600)
+        Path(path).chmod(0o600)
 
     def process_request(self, request, client_address):
         if not self.workers.acquire(blocking=False):
