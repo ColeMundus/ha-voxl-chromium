@@ -34,9 +34,10 @@ class SupervisorClient:
         self.base = urlsplit(base)
 
     def request(self, method, path, data=None):
-        connection = http.client.HTTPConnection(
-            self.base.hostname, self.base.port, timeout=3
-        )
+        host = self.base.hostname
+        if host is None:
+            raise SupervisorUnavailable("supervisor URL has no host")
+        connection = http.client.HTTPConnection(host, self.base.port, timeout=3)
         try:
             body = None if data is None else json.dumps(data).encode()
             connection.request(
@@ -130,9 +131,8 @@ def publish(client, token, state=STATE):
     info = client.request("GET", "/addons/self/info")
     host = internal_hostname(info)
     previous = read_state(state)
-    if previous is not None:
-        if previous.get("slug") != info["slug"]:
-            raise ValueError("Discovery state belongs to another add-on")
+    if previous is not None and previous.get("slug") != info["slug"]:
+        raise ValueError("Discovery state belongs to another add-on")
     if not token:
         if previous is not None:
             client.request("DELETE", "/discovery/" + previous["uuid"])
@@ -185,7 +185,7 @@ def main():
         client = SupervisorClient(credentials["supervisor_token"])
         retry_publish(lambda: publish(client, credentials["token"]), stopped)
         return 0
-    except Exception:
+    except Exception:  # noqa: BLE001 - discovery must not stop the desktop
         print(
             "Optional Supervisor discovery unavailable; desktop remains running",
             flush=True,

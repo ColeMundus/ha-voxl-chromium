@@ -48,7 +48,7 @@ def test_monitor_does_not_treat_closed_browser_as_critical(monkeypatch):
     closed = SimpleNamespace(poll=lambda: 0, returncode=0)
     alive = SimpleNamespace(poll=lambda: None)
     stopped = []
-    monkeypatch.setattr(mod, "stop_all", lambda processes: stopped.append(processes))
+    monkeypatch.setattr(mod, "stop_all", stopped.append)
 
     def interrupt(_):
         raise KeyboardInterrupt
@@ -73,8 +73,10 @@ def test_browser_manager_reaps_and_never_relaunches_after_stop(tmp_path):
             [
                 sys.executable,
                 "-c",
-                "import pathlib,sys,time; "
-                "pathlib.Path(sys.argv[1]).write_text('persistent'); time.sleep(60)",
+                (
+                    "import pathlib,sys,time; "
+                    "pathlib.Path(sys.argv[1]).write_text('persistent'); time.sleep(60)"
+                ),
                 str(saved),
             ]
         )
@@ -179,7 +181,8 @@ def test_automation_token_default_validation_and_browser_exclusion():
     options = mod.validate_options({"automation_token": token})
     assert options["automation_token"] == token
     assert token not in repr(mod.commands(options))
-    assert os.environ.get("automation_token") is None
+    # The option name is lowercase; the process must not export it.
+    assert os.environ.get("automation_token") is None  # noqa: SIM112
 
 
 def test_child_failure_terminates_other_processes():

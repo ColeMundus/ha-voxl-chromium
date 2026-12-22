@@ -14,3 +14,11 @@ asyncio_default_fixture_loop_scope = "function"
 pythonpath = [".."]
 testpaths = ["."]
 addopts = "-q"
+
+[dependency-groups]
+dev = [
+    "pytest-randomly>=5.1.0",
+    "playwright>=1.66.0",
+    "pyright>=1.1.414",
+    "ty==1.4.0",
+]
