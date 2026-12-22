@@ -38,7 +38,7 @@ async def test_brand_images(brand_client, hass_access_token, hass, image, size):
         lambda: ((SOURCE / image).read_bytes(), (BRAND / image).read_bytes())
     )
     assert bundled == source
-    with Image.open(BytesIO(source)) as png:
+    with Image.open(BytesIO(source), formats=("PNG",)) as png:
         assert png.format == "PNG"
         assert png.size == size
 
@@ -57,7 +57,7 @@ async def test_brand_images(brand_client, hass_access_token, hass, image, size):
         body = await response.read()
         assert body == source
         assert sha256(body).digest() == sha256(source).digest()
-        with Image.open(BytesIO(body)) as png:
+        with Image.open(BytesIO(body), formats=("PNG",)) as png:
             assert png.format == "PNG"
             assert png.size == size
         fallback.assert_not_called()
