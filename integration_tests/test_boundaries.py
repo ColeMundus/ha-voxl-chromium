@@ -9,8 +9,8 @@ from aiohttp import web
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from support import loaded
 from test_integration import DATA, DOMAIN
-from test_runtime import loaded
 
 from custom_components.voxl_chromium.client import CannotConnect, Client, InvalidAuth
 
@@ -98,18 +98,20 @@ async def test_setup_failure(hass, error, state, caplog):
 async def test_media_failure_keeps_last_image(hass):
     entry = await loaded(hass)
     hass.data[DOMAIN][entry.entry_id].image = b"previous"
-    with patch.object(
-        Client, "request", side_effect=CannotConnect("Native API unavailable")
+    with (
+        patch.object(
+            Client, "request", side_effect=CannotConnect("Native API unavailable")
+        ),
+        pytest.raises(HomeAssistantError),
     ):
-        with pytest.raises(HomeAssistantError):
-            await hass.services.async_call(
-                DOMAIN,
-                "screenshot",
-                {
-                    "config_entry_id": entry.entry_id,
-                },
-                blocking=True,
-            )
+        await hass.services.async_call(
+            DOMAIN,
+            "screenshot",
+            {
+                "config_entry_id": entry.entry_id,
+            },
+            blocking=True,
+        )
     assert hass.data[DOMAIN][entry.entry_id].image == b"previous"
 
 

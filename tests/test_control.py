@@ -15,7 +15,9 @@ def serving(backend=None):
     import control
 
     server = control.ControlServer(("127.0.0.1", 0), TOKEN, backend)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=lambda: server.serve_forever(poll_interval=0.01), daemon=True
+    )
     thread.start()
     try:
         yield server
@@ -49,6 +51,9 @@ class Backend:
     def restore_window(self):
         self.calls.append(("restore",))
 
+    def type_text(self, text):
+        self.calls.append(("type_text", text))
+
     def screenshot(self):
         return b"\x89PNG\r\n\x1a\nfixture"
 
@@ -67,9 +72,9 @@ def test_missing_window_relaunch_is_bounded_and_uses_owned_launcher(monkeypatch)
     import control
 
     launched = []
-    backend = control.BrowserBackend(launcher=lambda argv: launched.append(argv))
+    backend = control.BrowserBackend(launcher=launched.append)
 
-    def run(argv, capture=False):
+    def run(argv, *, capture=False):
         if argv == ["wmctrl", "-l"]:
             return SimpleNamespace(stdout="0x0123 0 host Browser\n" if launched else "")
         if argv == ["xdotool", "search", "--class", "^Chromium$"]:
@@ -83,7 +88,7 @@ def test_missing_window_relaunch_is_bounded_and_uses_owned_launcher(monkeypatch)
     assert launched[0][-1] == "https://www.home-assistant.io"
     backend.restore_window()
     assert len(launched) == 1
-    backend.open_url("https://example.com", True)
+    backend.open_url("https://example.com", new_tab=True)
     assert len(launched) == 2
     assert launched[-1][-2:] == ["--new-tab", "https://example.com"]
     monkeypatch.setattr(backend, "find_window", lambda: None)
@@ -106,7 +111,9 @@ def test_local_restore_works_without_api_and_does_not_accept_commands(tmp_path):
     # The CLI path is fixed in production; exercise the same wire contract here.
     path = tmp_path / "browser.sock"
     server = control.LocalRestoreServer(str(path), backend)
-    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker = threading.Thread(
+        target=lambda: server.serve_forever(poll_interval=0.01), daemon=True
+    )
     worker.start()
     try:
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -119,6 +126,7 @@ def test_local_restore_works_without_api_and_does_not_accept_commands(tmp_path):
             cwd=Path(control.__file__).parent,
             capture_output=True,
             timeout=3,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         assert backend.calls == [("restore",)]
@@ -246,8 +254,8 @@ def test_backend_proxies_bounded_binary_and_validated_wait(monkeypatch):
     calls = []
 
     class Upstream(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
 
         def do_GET(self):
             calls.append(self.path)
@@ -267,7 +275,9 @@ def test_backend_proxies_bounded_binary_and_validated_wait(monkeypatch):
             self.wfile.write(data)
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
-    thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=lambda: upstream.serve_forever(poll_interval=0.01), daemon=True
+    )
     thread.start()
     try:
         backend = control.BrowserBackend(upstream_port=upstream.server_port)
@@ -314,12 +324,13 @@ def test_subprocess_arguments_and_verified_restore(monkeypatch):
     monkeypatch.setattr(control.subprocess, "run", run)
     backend = control.BrowserBackend()
     url = "https://example.com/?q=$(bad);echo"
-    backend.open_url(url, True)
-    assert calls[0][0] == commands(validate_options({}))["chromium"][:-1] + [
+    backend.open_url(url, new_tab=True)
+    assert calls[0][0] == [
+        *commands(validate_options({}))["chromium"][:-1],
         "--new-tab",
         url,
     ]
-    backend.open_url(url, False)
+    backend.open_url(url, new_tab=False)
     argv = [call[0] for call in calls]
     assert ["wmctrl", "-i", "-a", "0x0123"] in argv
     assert ["xdotool", "type", "--clearmodifiers", "--delay", "0", "--", url] in argv
@@ -339,6 +350,28 @@ def test_subprocess_arguments_and_verified_restore(monkeypatch):
     monkeypatch.setattr(control.subprocess, "run", wrong_focus)
     with pytest.raises(RuntimeError):
         backend.restore_window()
+
+
+def test_mutation_gate_is_free_when_the_response_is_written(monkeypatch):
+    import control
+
+    backend = Backend()
+    observed = []
+    original = control.Handler.reply
+
+    def reply(self, status, body, kind="application/json"):
+        if self.path == "/type_text":
+            acquired = self.server.mutation.acquire(blocking=False)
+            observed.append(acquired)
+            if acquired:
+                self.server.mutation.release()
+        return original(self, status, body, kind)
+
+    monkeypatch.setattr(control.Handler, "reply", reply)
+    backend.type_text = lambda text: None
+    with serving(backend) as server:
+        assert request(server, "POST", "/type_text", {"text": "ab"})[0] == 200
+    assert observed == [True]
 
 
 def test_mutations_serialized_and_capture_concurrency_limited():
@@ -491,33 +524,35 @@ def test_slow_body_has_total_deadline(monkeypatch):
     import control
 
     monkeypatch.setattr(control, "BODY_TIMEOUT", 0.15)
-    with serving(Backend()) as server:
-        with socket.create_connection(server.server_address, timeout=2) as conn:
-            conn.sendall(
-                (
-                    "POST /record HTTP/1.0\r\nAuthorization: Bearer "
-                    + TOKEN
-                    + "\r\nContent-Type: application/json\r\n"
-                    "Content-Length: 100\r\n\r\n"
-                ).encode()
-            )
+    with (
+        serving(Backend()) as server,
+        socket.create_connection(server.server_address, timeout=2) as conn,
+    ):
+        conn.sendall(
+            (
+                "POST /record HTTP/1.0\r\nAuthorization: Bearer "
+                + TOKEN
+                + "\r\nContent-Type: application/json\r\n"
+                "Content-Length: 100\r\n\r\n"
+            ).encode()
+        )
 
-            def trickle():
-                for _ in range(10):
-                    try:
-                        conn.sendall(b" ")
-                    except OSError:
-                        break
-                    time.sleep(0.05)
+        def trickle():
+            for _ in range(10):
+                try:
+                    conn.sendall(b" ")
+                except OSError:
+                    break
+                time.sleep(0.05)
 
-            thread = threading.Thread(target=trickle)
-            thread.start()
-            started = time.monotonic()
-            response = http.client.HTTPResponse(conn)
-            response.begin()
-            assert response.status == 400
-            assert time.monotonic() - started < 0.4
-            thread.join()
+        thread = threading.Thread(target=trickle)
+        thread.start()
+        started = time.monotonic()
+        response = http.client.HTTPResponse(conn)
+        response.begin()
+        assert response.status == 400
+        assert time.monotonic() - started < 0.4
+        thread.join()
 
 
 def test_other_methods_keep_auth_boundary():
@@ -548,8 +583,8 @@ def test_upstream_errors_and_invalid_payloads_are_sanitized(
     import control
 
     class Upstream(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
 
         def do_GET(self):
             self.send_response(status)
@@ -560,7 +595,9 @@ def test_upstream_errors_and_invalid_payloads_are_sanitized(
             self.wfile.write(payload)
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
-    thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=lambda: upstream.serve_forever(poll_interval=0.01), daemon=True
+    )
     thread.start()
     monkeypatch.setattr(control, "MAX_PNG", 32)
     monkeypatch.setattr(control, "MAX_MP4", 32)

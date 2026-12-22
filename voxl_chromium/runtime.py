@@ -1,5 +1,6 @@
 """Unprivileged desktop command construction and supervision."""
 
+import contextlib
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -44,14 +46,20 @@ def validate_options(options):
         ("fps", 1, 60),
         ("bitrate_kbps", 500, 50000),
     ]:
-        if type(value[key]) is not int or not low <= value[key] <= high:
+        number = value[key]
+        if (
+            isinstance(number, bool)
+            or not isinstance(number, int)
+            or not low <= number <= high
+        ):
             raise ValueError(f"{key} must be an integer between {low} and {high}")
     for key in ("audio", "resize", "automation_enabled"):
         if type(value[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")
     scale = value["resize_scale"]
     if (
-        type(scale) not in (int, float)
+        not isinstance(scale, (int, float))
+        or isinstance(scale, bool)
         or not math.isfinite(scale)
         or not 0.5 <= scale <= 2
     ):
@@ -71,8 +79,11 @@ def validate_options(options):
         r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", value["language"]
     ):
         raise ValueError("language must be a language tag such as en-US")
+    timezone = value["timezone"]
+    if not isinstance(timezone, str):
+        raise ValueError("timezone must be an IANA timezone")
     try:
-        ZoneInfo(value["timezone"])
+        ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError, TypeError) as error:
         raise ValueError("timezone must be an IANA timezone") from error
     return value
@@ -136,10 +147,8 @@ class BrowserManager:
             # Reap closed browsers/forwarders without abandoning group ownership.
             for name, child in list(self.processes.items()):
                 if child.poll() is not None:
-                    try:
+                    with contextlib.suppress(ProcessLookupError):
                         os.killpg(child.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
                     del self.processes[name]
             self.serial += 1
             proc = subprocess.Popen(argv, start_new_session=True)
@@ -157,6 +166,8 @@ def prepare_desktop_menu(directory):
     ns = "{http://openbox.org/3.4/rc}"
     config = ET.parse("/etc/xdg/openbox/rc.xml")
     menu = config.getroot().find(ns + "menu")
+    if menu is None:
+        raise RuntimeError("openbox menu missing")
     for item in list(menu):
         if item.tag == ns + "file":
             menu.remove(item)
@@ -243,19 +254,15 @@ def stop_all(processes):
         if proc.poll() is None:
             # Signal the leader first; killing renderers with it interrupts saves.
             proc.terminate()
-            try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 proc.wait(timeout=max(0.01, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                pass
         # A group leader may exit while its descendants remain alive.
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         proc.wait()
 
 
-def monitor(processes, threads=(), cleanup=True, stopped=None):
+def monitor(processes, threads=(), *, cleanup=True, stopped=None):
     try:
         while True:
             if stopped is not None and stopped.is_set():
@@ -335,16 +342,26 @@ def prepare_data(options):
 def start_discovery():
     """Start an optional narrow publisher with a private pipe and clean environment."""
     try:
+        command = [
+            sys.executable,
+            str(Path(__file__).with_name("supervisor_discovery.py")),
+        ]
+        environment = {"PATH": "/usr/local/bin:/usr/bin:/bin"}
+        if os.geteuid() == 0:
+            return subprocess.Popen(
+                command,
+                stdin=subprocess.PIPE,
+                env=environment,
+                start_new_session=True,
+                user=1000,
+                group=1000,
+                extra_groups=[],
+            )
         return subprocess.Popen(
-            [sys.executable, str(Path(__file__).with_name("supervisor_discovery.py"))],
+            command,
             stdin=subprocess.PIPE,
-            env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+            env=environment,
             start_new_session=True,
-            **(
-                {"user": 1000, "group": 1000, "extra_groups": []}
-                if os.geteuid() == 0
-                else {}
-            ),
         )
     except OSError:
         print("Optional Supervisor discovery unavailable", flush=True)
@@ -390,6 +407,7 @@ def main():
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                             timeout=2,
+                            check=False,
                         ).returncode
                         == 0
                     ),
@@ -404,6 +422,7 @@ def main():
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                             timeout=2,
+                            check=False,
                         ).returncode
                         == 0
                     ),
@@ -441,7 +460,10 @@ def main():
                 ControlServer(("0.0.0.0", 8100), options["automation_token"], backend)
             )
         for server in servers:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread = threading.Thread(
+                target=lambda server=server: server.serve_forever(poll_interval=0.01),
+                daemon=True,
+            )
             thread.start()
             threads.append(thread)
         if discovery is not None:
